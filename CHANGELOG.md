@@ -4,6 +4,11 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## 0.1.2 (2026-12-12)
+
+### Fixed
+* A component of a bundle with a dynamic price keeps its own refunded quantity. A credit memo books such a bundle's components on their own lines and enters the bundle line at its whole invoiced quantity, so after one partial credit memo the bundle line reads everything refunded. The remaining inconsistency took the component's refunded quantity from the bundle line, as Magento's `inventory:reservation:list-inconsistencies` does, and read it as owing nothing where part of it was still owed: two bundles of one A each, not shipped, a credit memo for one A, read as zero A still to reserve instead of one. The registration then refused the sku as reserved past what the order owes, and the compensation `inventory:reservation:create-compensations` proposes for it was accepted, which left salable stock too high. Canceled and shipped quantities still come from the bundle line while the bundle ships together. A fixed-price bundle, a configurable, a bundle that ships separately and a plain line are read as before. For these orders the package now differs from Magento's listing on purpose: the listing still shows the inconsistency, and the coordinated compensation refuses the compensation it proposes as already balanced.
+
 ## Unreleased
 
 ### Fixed
