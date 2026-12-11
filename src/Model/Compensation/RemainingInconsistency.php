@@ -220,40 +220,61 @@ class RemainingInconsistency
     }
 
     /**
-     * An item's progress: a child of a parent that ships as one unit, a configurable's child or a bundle's unless the bundle ships separately, takes the parent's canceled, invoiced and shipped quantities in proportion to the quantities ordered, as Magento's inconsistency calculator reads them (GetOrderItemsDataForOrdersInNotFinalState).
+     * An item's progress, each counter read from the line Magento books it on.
      *
-     * The refunded quantity follows where Magento books a credit memo. A
-     * parent whose children are calculated (a bundle with a dynamic price,
-     * Item::isChildrenCalculated()) is a dummy line on a credit memo: each
-     * child carries its own refunded quantity, and the parent is entered at
-     * its whole invoiced quantity on every credit memo, so its counter reads
-     * everything refunded after the first partial one. Such a child keeps
-     * its own refunded quantity. Magento's calculator projects the parent's
-     * here too and lists the wrong amount; this differs from it on purpose.
-     * Any other child takes the parent's, projected as above.
+     * A plain line, and a line whose parent has no quantity ordered, keeps
+     * its own. A child of a parent takes the parent's counters in
+     * proportion to the quantities ordered wherever Magento books them on
+     * the parent:
+     *
+     * - canceled, invoiced and refunded follow the price: a parent whose
+     *   children are calculated (a bundle with a dynamic price,
+     *   Item::isChildrenCalculated()) is a dummy line for the money, so each
+     *   child is invoiced, canceled and refunded on its own line. The parent
+     *   is entered at its whole quantity on every invoice and every credit
+     *   memo and is never canceled, so its counters overstate what was
+     *   invoiced and refunded and read nothing canceled. Such a child keeps
+     *   its own. A fixed-price bundle and a configurable are booked on the
+     *   parent, whose child is the dummy, and their children take the
+     *   parent's, however the bundle ships.
+     * - shipped follows the shipment: a bundle that ships separately ships
+     *   each child on its own line, any other parent ships as one unit.
+     *
+     * Magento's inconsistency calculator (GetOrderItemsDataForOrdersInNotFinalState)
+     * projects every counter from the parent unless the bundle ships
+     * separately, and reads every counter from the child when it does; it
+     * lists the wrong amount for a dynamic-price bundle that ships together
+     * and a fixed-price bundle that ships separately. This differs from it
+     * on purpose.
      *
      * @return array<string, float>
      */
     private function progress(OrderItemInterface $item): array
     {
-        $parent = $item->getParentItem();
-        $parentOrdered = $parent ? (float) $parent->getQtyOrdered() : 0.0;
-        if ($parent && $parentOrdered > 0 && !$this->shipsSeparately($parent)) {
-            $unit = (float) $item->getQtyOrdered() / $parentOrdered;
-            return [
-                'canceled' => $unit * (float) $parent->getQtyCanceled(),
-                'invoiced' => $unit * (float) $parent->getQtyInvoiced(),
-                'shipped' => $unit * (float) $parent->getQtyShipped(),
-                'refunded' => $this->childrenCalculated($parent)
-                    ? (float) $item->getQtyRefunded()
-                    : $unit * (float) $parent->getQtyRefunded(),
-            ];
-        }
-        return [
+        $own = [
             'canceled' => (float) $item->getQtyCanceled(),
             'invoiced' => (float) $item->getQtyInvoiced(),
             'shipped' => (float) $item->getQtyShipped(),
             'refunded' => (float) $item->getQtyRefunded(),
+        ];
+        $parent = $item->getParentItem();
+        $parentOrdered = $parent ? (float) $parent->getQtyOrdered() : 0.0;
+        if (!$parent || $parentOrdered <= 0) {
+            return $own;
+        }
+        $unit = (float) $item->getQtyOrdered() / $parentOrdered;
+        $projected = [
+            'canceled' => $unit * (float) $parent->getQtyCanceled(),
+            'invoiced' => $unit * (float) $parent->getQtyInvoiced(),
+            'shipped' => $unit * (float) $parent->getQtyShipped(),
+            'refunded' => $unit * (float) $parent->getQtyRefunded(),
+        ];
+        $money = $this->childrenCalculated($parent) ? $own : $projected;
+        return [
+            'canceled' => $money['canceled'],
+            'invoiced' => $money['invoiced'],
+            'shipped' => $this->shipsSeparately($parent) ? $own['shipped'] : $projected['shipped'],
+            'refunded' => $money['refunded'],
         ];
     }
 
@@ -270,7 +291,7 @@ class RemainingInconsistency
     }
 
     /**
-     * Whether a bundle parent ships its children separately, in which case each child carries its own progress.
+     * Whether a bundle parent ships its children separately, in which case each child carries its own shipped quantity.
      */
     private function shipsSeparately(OrderItemInterface $parent): bool
     {

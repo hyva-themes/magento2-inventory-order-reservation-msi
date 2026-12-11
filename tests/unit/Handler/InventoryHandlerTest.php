@@ -339,6 +339,25 @@ class InventoryHandlerTest extends TestCase
         self::assertSame([['sku' => 'A', 'qty' => -6.0, 'stock' => 2], ['sku' => 'P', 'qty' => -1.0, 'stock' => 2]], $this->placements());
     }
 
+    public function test_a_dynamic_price_bundles_component_canceled_after_a_partial_invoice_is_balanced_not_placed_again(): void
+    {
+        // two bundles of one A each, one A invoiced, the rest canceled: the cancellation put one A
+        // back and is booked on the component; the bundle line reads both invoiced and none canceled
+        $this->reserve(2, 'A', -2.0, 9);
+        $this->reserve(2, 'A', 1.0, 9);
+        $parent = $this->orderLine(30, 'kit-A', 'bundle', 2.0, ['invoiced' => 2.0], options: $this->bundleOptions(true));
+        $child = $this->orderLine(31, 'A', 'simple', 2.0, ['invoiced' => 1.0, 'canceled' => 1.0], $parent);
+        $handler = $this->handler([], remaining: $this->remainingOver($this->bundleCatalog()));
+
+        $outcomes = $handler->register(
+            $this->openOrderOf(9, '000000009', [$parent, $child]),
+            [new Obligation(9, 'A', 'simple', 2.0, 1, 2, Obligation::MODE_INVENTORY, productId: 31)]
+        );
+
+        self::assertSame(['A' => 'balanced'], $this->kinds($outcomes));
+        self::assertSame(0, $this->appends);
+    }
+
     public function test_a_fixed_price_bundles_component_after_a_partial_credit_memo_reads_the_bundle_line(): void
     {
         // the fixed-price bundle books the memo on its own line, one of two
