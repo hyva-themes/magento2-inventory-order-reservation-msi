@@ -12,6 +12,7 @@ namespace Hyva\InventoryOrderReservationMsi\Test\Unit\Compensation;
 use Hyva\InventoryOrderReservationMsi\Model\Compensation\RemainingInconsistency;
 use Hyva\InventoryOrderReservationMsi\Model\Compensation\Rename;
 use Hyva\InventoryOrderReservationMsi\Test\Unit\ReservationStore;
+use Magento\Catalog\Model\Product\Type\AbstractType;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\InventoryConfigurationApi\Api\GetStockItemConfigurationInterface;
@@ -100,6 +101,102 @@ class RemainingInconsistencyTest extends TestCase
         $service = $this->service($this->managing(['simple']));
 
         self::assertSame(-2.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $child]), 'bundle-part'));
+    }
+
+    #[Test]
+    public function a_component_of_a_dynamic_price_bundle_keeps_its_own_refunded_quantity(): void
+    {
+        // two bundles of one A each, not shipped, a credit memo for one A: Magento books the
+        // bundle line at its whole invoiced quantity on the memo, the component at its own
+        $parent = $this->item('kit', 'bundle', 2.0, 0.0, 2.0, 0.0, 2.0, false, options: $this->bundleOptions(true));
+        $child = $this->item('A', 'simple', 2.0, 0.0, 1.0, 0.0, 2.0, false, parent: $parent);
+        $service = $this->service($this->managing(['simple']));
+
+        self::assertSame(-1.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $child]), 'A'), 'one A still owed, not none');
+    }
+
+    #[Test]
+    public function a_component_of_a_fixed_price_bundle_takes_its_parents_refunded_quantity(): void
+    {
+        // the same order with a fixed price: the memo is booked on the bundle line, one of two
+        $parent = $this->item('kit', 'bundle', 2.0, 0.0, 1.0, 0.0, 2.0, false, options: $this->bundleOptions(false));
+        $child = $this->item('A', 'simple', 2.0, 0.0, 0.0, 0.0, 2.0, false, parent: $parent);
+        $service = $this->service($this->managing(['simple']));
+
+        self::assertSame(-1.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $child]), 'A'));
+    }
+
+    #[Test]
+    public function a_dynamic_price_bundle_shipped_together_takes_its_parents_shipped_quantity(): void
+    {
+        $service = $this->service($this->managing(['simple']));
+
+        // one of two bundles shipped, booked on the bundle line
+        $parent = $this->item('kit', 'bundle', 2.0, 0.0, 0.0, 1.0, 2.0, false, options: $this->bundleOptions(true));
+        $child = $this->item('A', 'simple', 2.0, 0.0, 0.0, 0.0, 2.0, false, parent: $parent);
+        self::assertSame(-1.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $child]), 'A'), 'shipped from the parent');
+
+        // then a credit memo for the A not shipped: the bundle line reads both refunded
+        $parent = $this->item('kit', 'bundle', 2.0, 0.0, 2.0, 1.0, 2.0, false, options: $this->bundleOptions(true));
+        $child = $this->item('A', 'simple', 2.0, 0.0, 1.0, 0.0, 2.0, false, parent: $parent);
+        self::assertSame(-0.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $child]), 'A'), 'one shipped, one refunded');
+    }
+
+    #[Test]
+    public function a_dynamic_price_bundle_takes_its_parents_canceled_quantity(): void
+    {
+        // three bundles, one canceled on the bundle line, then a memo for one of the two invoiced
+        $parent = $this->item('kit', 'bundle', 3.0, 1.0, 2.0, 0.0, 2.0, false, options: $this->bundleOptions(true));
+        $child = $this->item('A', 'simple', 3.0, 0.0, 1.0, 0.0, 2.0, false, parent: $parent);
+        $service = $this->service($this->managing(['simple']));
+
+        self::assertSame(-1.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $child]), 'A'));
+    }
+
+    #[Test]
+    public function a_dynamic_price_bundle_of_two_per_bundle_owes_what_its_memo_left(): void
+    {
+        // three bundles of two A each, a memo for one bundle: two of six A refunded
+        $parent = $this->item('kit', 'bundle', 3.0, 0.0, 3.0, 0.0, 3.0, false, options: $this->bundleOptions(true));
+        $child = $this->item('A', 'simple', 6.0, 0.0, 2.0, 0.0, 6.0, false, parent: $parent);
+        $service = $this->service($this->managing(['simple']));
+
+        self::assertSame(-4.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $child]), 'A'));
+    }
+
+    #[Test]
+    public function a_plain_line_beside_a_dynamic_price_bundle_keeps_its_own_progress(): void
+    {
+        // three A on their own line, one of them refunded; the bundle as in the first case
+        $plain = $this->item('A', 'simple', 3.0, 0.0, 1.0, 0.0, 3.0, false);
+        $parent = $this->item('kit', 'bundle', 2.0, 0.0, 2.0, 0.0, 2.0, false, options: $this->bundleOptions(true));
+        $child = $this->item('A', 'simple', 2.0, 0.0, 1.0, 0.0, 2.0, false, parent: $parent);
+        $service = $this->service($this->managing(['simple']));
+
+        self::assertSame(-3.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$plain, $parent, $child]), 'A'), 'two on the line, one in the bundle');
+    }
+
+    #[Test]
+    public function a_dynamic_price_bundle_shipped_separately_keeps_each_components_own_progress(): void
+    {
+        $parent = $this->item('kit', 'bundle', 3.0, 0.0, 3.0, 0.0, 3.0, false, options: $this->bundleOptions(true, shipsSeparately: true));
+        $child = $this->item('A', 'simple', 3.0, 0.0, 1.0, 1.0, 3.0, false, parent: $parent);
+        $service = $this->service($this->managing(['simple']));
+
+        self::assertSame(-1.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $child]), 'A'));
+    }
+
+    #[Test]
+    public function a_configurable_child_takes_its_parents_refunded_quantity(): void
+    {
+        // Magento stores "calculate parent" on every configurable line
+        $parent = $this->item('shirt-blue', 'configurable', 3.0, 0.0, 1.0, 0.0, 3.0, false, options: [
+            'product_calculations' => AbstractType::CALCULATE_PARENT,
+        ]);
+        $child = $this->item('shirt-blue', 'simple', 3.0, 0.0, 0.0, 0.0, 0.0, false, parent: $parent);
+        $service = $this->service($this->managing(['simple']));
+
+        self::assertSame(-2.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $child]), 'shirt-blue'));
     }
 
     #[Test]

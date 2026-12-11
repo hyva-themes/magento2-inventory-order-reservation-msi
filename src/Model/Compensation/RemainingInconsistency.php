@@ -220,7 +220,18 @@ class RemainingInconsistency
     }
 
     /**
-     * An item's progress as Magento's inconsistency calculator reads it (GetOrderItemsDataForOrdersInNotFinalState): a child of a parent that ships as one unit, a configurable's child or a bundle's unless the bundle ships separately, carries no progress of its own, so the parent's canceled, invoiced, shipped and refunded quantities are projected onto it in proportion to the quantities ordered.
+     * An item's progress: a child of a parent that ships as one unit, a configurable's child or a bundle's unless the bundle ships separately, takes the parent's canceled, invoiced and shipped quantities in proportion to the quantities ordered, as Magento's inconsistency calculator reads them (GetOrderItemsDataForOrdersInNotFinalState).
+     *
+     * The refunded quantity follows where Magento books a credit memo. A
+     * parent whose children are calculated (a bundle with a dynamic price,
+     * Item::isChildrenCalculated()) is a dummy line on a credit memo: each
+     * child carries its own refunded quantity, and the parent is entered at
+     * its whole invoiced quantity on every credit memo, so its counter reads
+     * everything refunded after the first partial one. Such a child keeps
+     * its own refunded quantity. Magento's calculator projects the parent's
+     * here too and lists the wrong amount; this differs from it on purpose.
+     * Any other child takes the parent's, projected as above.
+     *
      * @return array<string, float>
      */
     private function progress(OrderItemInterface $item): array
@@ -233,7 +244,9 @@ class RemainingInconsistency
                 'canceled' => $unit * (float) $parent->getQtyCanceled(),
                 'invoiced' => $unit * (float) $parent->getQtyInvoiced(),
                 'shipped' => $unit * (float) $parent->getQtyShipped(),
-                'refunded' => $unit * (float) $parent->getQtyRefunded(),
+                'refunded' => $this->childrenCalculated($parent)
+                    ? (float) $item->getQtyRefunded()
+                    : $unit * (float) $parent->getQtyRefunded(),
             ];
         }
         return [
@@ -261,10 +274,29 @@ class RemainingInconsistency
      */
     private function shipsSeparately(OrderItemInterface $parent): bool
     {
-        $options = $parent instanceof Order\Item ? $parent->getProductOptions() : null;
-        return is_array($options)
-            && isset($options['shipment_type'])
+        $options = $this->productOptions($parent);
+        return isset($options['shipment_type'])
             && (int) $options['shipment_type'] === AbstractType::SHIPMENT_SEPARATELY;
+    }
+
+    /**
+     * Whether a parent's children are calculated, each line priced and refunded on its own (Item::isChildrenCalculated()): a bundle with a dynamic price. A fixed-price bundle and a configurable carry "calculate parent"; a line without the option is read as Magento reads it, as not calculated.
+     */
+    private function childrenCalculated(OrderItemInterface $parent): bool
+    {
+        $options = $this->productOptions($parent);
+        return isset($options['product_calculations'])
+            && is_numeric($options['product_calculations'])
+            && (int) $options['product_calculations'] === AbstractType::CALCULATE_CHILD;
+    }
+
+    /**
+     * @return array<string, mixed> the line's product options, empty when it holds none
+     */
+    private function productOptions(OrderItemInterface $item): array
+    {
+        $options = $item instanceof Order\Item ? $item->getProductOptions() : null;
+        return is_array($options) ? $options : [];
     }
 
     /**
