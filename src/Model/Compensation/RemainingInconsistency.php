@@ -239,6 +239,14 @@ class RemainingInconsistency
      *   parent's, however the bundle ships.
      * - shipped follows the shipment: a bundle that ships separately ships
      *   each child on its own line, any other parent ships as one unit.
+     * - a fixed-price bundle that ships separately is canceled on the bundle
+     *   line only (by what was left to invoice, at most what of its bundles
+     *   was left unshipped, its shipments counting one each), while
+     *   Inventory compensates each child for its own quantity ordered less
+     *   the larger of what it shipped and was invoiced. So such a child's
+     *   canceled quantity is the parent's projected, at most what Inventory
+     *   compensated: of three bundles of A and B, two invoiced, A shipped
+     *   three times, the bundle line reads one canceled, A none and B one.
      *
      * Magento's inconsistency calculator (GetOrderItemsDataForOrdersInNotFinalState)
      * projects every counter from the parent unless the bundle ships
@@ -270,8 +278,15 @@ class RemainingInconsistency
             'refunded' => $unit * (float) $parent->getQtyRefunded(),
         ];
         $money = $this->childrenCalculated($parent) ? $own : $projected;
+        $canceled = $money['canceled'];
+        if (!$this->childrenCalculated($parent) && $this->shipsSeparately($parent)) {
+            // what Inventory compensated for this child when the bundle was canceled
+            // (GetItemsToCancelFromOrderItem): its own quantity ordered less the larger of its own shipped
+            // and invoiced, Magento having canceled none of it
+            $canceled = min($canceled, max(0.0, (float) $item->getQtyOrdered() - max($own['shipped'], $own['invoiced'])));
+        }
         return [
-            'canceled' => $money['canceled'],
+            'canceled' => $canceled,
             'invoiced' => $money['invoiced'],
             'shipped' => $this->shipsSeparately($parent) ? $own['shipped'] : $projected['shipped'],
             'refunded' => $money['refunded'],

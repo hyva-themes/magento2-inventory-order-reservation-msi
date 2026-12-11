@@ -213,6 +213,43 @@ class RemainingInconsistencyTest extends TestCase
         self::assertSame(-0.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $child]), 'A'));
     }
 
+    #[Test]
+    public function a_fixed_price_bundle_shipped_separately_reads_a_childs_cancellation_as_inventory_compensated_it(): void
+    {
+        $service = $this->service($this->managing(['simple']));
+
+        // three bundles of one A and one B each, two bundles invoiced (the bundle line and both dummy
+        // components), A shipped three times in one shipment (the bundle line counts it as one), then the
+        // rest canceled: Magento cancels min(3 - 2, 3 - 1) = 1 on the bundle line and none on A or B;
+        // Inventory compensates A 3 - max(3, 2) = 0 and B 3 - max(0, 2) = 1, and the order stays processing
+        $parent = $this->item('kit', 'bundle', 3.0, 1.0, 0.0, 1.0, 2.0, false, options: $this->bundleOptions(false, shipsSeparately: true));
+        $a = $this->item('A', 'simple', 3.0, 0.0, 0.0, 3.0, 2.0, false, parent: $parent);
+        $b = $this->item('B', 'simple', 3.0, 0.0, 0.0, 0.0, 2.0, false, parent: $parent);
+        $order = $this->order(Order::STATE_PROCESSING, [$parent, $a, $b]);
+        self::assertSame(-0.0, $service->expectedSum($order, 'A'), 'every A shipped, none owed');
+        self::assertSame(-2.0, $service->expectedSum($order, 'B'), 'the two invoiced B still owed');
+
+        // then the two invoiced B shipped: the bundle line counts a second shipment
+        $parent = $this->item('kit', 'bundle', 3.0, 1.0, 0.0, 2.0, 2.0, false, options: $this->bundleOptions(false, shipsSeparately: true));
+        $a = $this->item('A', 'simple', 3.0, 0.0, 0.0, 3.0, 2.0, false, parent: $parent);
+        $b = $this->item('B', 'simple', 3.0, 0.0, 0.0, 2.0, 2.0, false, parent: $parent);
+        $order = $this->order(Order::STATE_PROCESSING, [$parent, $a, $b]);
+        self::assertSame(-0.0, $service->expectedSum($order, 'A'));
+        self::assertSame(-0.0, $service->expectedSum($order, 'B'));
+    }
+
+    #[Test]
+    public function a_fixed_price_bundle_shipped_together_still_projects_the_bundle_lines_cancellation(): void
+    {
+        // the same order shipped together, one bundle shipped: Magento cancels min(3 - 2, 3 - 1) = 1 on the
+        // bundle line, and Inventory compensates each component 3 - max(1, 2) = 1
+        $parent = $this->item('kit', 'bundle', 3.0, 1.0, 0.0, 1.0, 2.0, false, options: $this->bundleOptions(false));
+        $a = $this->item('A', 'simple', 3.0, 0.0, 0.0, 0.0, 2.0, false, parent: $parent);
+        $service = $this->service($this->managing(['simple']));
+
+        self::assertSame(-1.0, $service->expectedSum($this->order(Order::STATE_PROCESSING, [$parent, $a]), 'A'));
+    }
+
     /**
      * @return array<string, array{array<string, mixed>, string, float, float}>
      */
