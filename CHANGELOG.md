@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## 0.1.2 (2026-12-12)
+## 0.1.2 (2026-12-14)
 
 ### Fixed
 * A component of a bundle is read where Magento books each of its quantities. A bundle with a dynamic price is a dummy line for the money: each invoice and each credit memo enters the bundle line at its whole quantity, and a cancellation writes nothing on it, so the components are invoiced, canceled and refunded on their own lines. A fixed-price bundle is the reverse: the bundle line is invoiced, canceled and refunded, and its components follow it. The remaining inconsistency took the canceled, invoiced and refunded quantities from the bundle line or the component by how the bundle ships, as Magento's `inventory:reservation:list-inconsistencies` does, and read these orders wrong:
