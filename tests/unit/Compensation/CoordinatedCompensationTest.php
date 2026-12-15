@@ -155,6 +155,26 @@ class CoordinatedCompensationTest extends TestCase
         self::assertSame(2, $this->queries['stocks with rows'], 'once for the judgement, once again after the write');
     }
 
+    public function test_the_compensation_magento_proposes_after_a_partial_memo_on_a_dynamic_price_bundle_is_refused(): void
+    {
+        // two bundles of one A each, placed, not shipped, a memo put one A back; Magento's
+        // listing reads the bundle line's refunded counter (both) and proposes the last A back
+        $this->reserve(2, 'A', -2.0, 9);
+        $this->reserve(2, 'A', 1.0, 9);
+        $service = $this->service(
+            registrationRan: false,
+            remaining: 0.0,
+            writer: $this->writer(expectRows: 0),
+            remainingService: $this->remainingOver($this->bundleCatalog()),
+            obligation: new Obligation(9, 'A', 'simple', 2.0, 1, 2, Obligation::MODE_INVENTORY, Obligation::STATUS_DONE, productId: 31),
+            order: $this->openOrderOf(9, '000000009', $this->bundleLines(dynamicPrice: true, bundles: 2.0, perBundle: 1.0, refundedBundles: 1.0))
+        );
+
+        $outcome = $service->apply(9, $this->reservation('A', 2, 1.0));
+
+        self::assertSame(Outcome::ALREADY_BALANCED, $outcome->kind, 'the one A still owed stays reserved');
+    }
+
     public function test_a_compensation_under_the_recorded_sku_of_a_followed_rename_names_the_new_sku(): void
     {
         $obligations = $this->rows($this->renamedRow(Obligation::STATUS_REFUSED), null);

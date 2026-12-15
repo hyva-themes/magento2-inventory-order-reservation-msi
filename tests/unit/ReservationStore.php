@@ -12,6 +12,7 @@ namespace Hyva\InventoryOrderReservationMsi\Test\Unit;
 use Hyva\InventoryOrderReservation\Model\ProductIdentities;
 use Hyva\InventoryOrderReservation\Model\ResourceModel\WebsiteStock;
 use Hyva\InventoryOrderReservationMsi\Model\Compensation\RemainingInconsistency;
+use Magento\Catalog\Model\Product\Type\AbstractType;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
@@ -123,16 +124,18 @@ trait ReservationStore
     {
         $items = [];
         foreach ($lines as [$productId, $sku, $qty]) {
-            $item = $this->createStub(Item::class);
-            $item->method('getParentItem')->willReturn(null);
-            $item->method('getProductOptions')->willReturn([]);
-            $item->method('getProductId')->willReturn($productId);
-            $item->method('getSku')->willReturn($sku);
-            $item->method('getProductType')->willReturn('simple');
-            $item->method('getQtyOrdered')->willReturn($qty);
-            $item->method('getIsVirtual')->willReturn(false);
-            $items[] = $item;
+            $items[] = $this->orderLine($productId, $sku, 'simple', $qty);
         }
+        return $this->openOrderOf($orderId, $incrementId, $items);
+    }
+
+    /**
+     * An open order of website 1 holding the given lines.
+     *
+     * @param Item[] $items
+     */
+    private function openOrderOf(int $orderId, string $incrementId, array $items): Order
+    {
         $store = $this->createStub(StoreInterface::class);
         $store->method('getWebsiteId')->willReturn(1);
         $order = $this->createStub(Order::class);
@@ -142,6 +145,81 @@ trait ReservationStore
         $order->method('getItems')->willReturn($items);
         $order->method('getStore')->willReturn($store);
         return $order;
+    }
+
+    /**
+     * An order line with the progress Magento booked on it.
+     *
+     * @param array{canceled?: float, refunded?: float, shipped?: float, invoiced?: float} $progress
+     * @param array<string, mixed> $options the line's product options
+     */
+    private function orderLine(
+        int $productId,
+        string $sku,
+        string $type,
+        float $ordered,
+        array $progress = [],
+        ?Item $parent = null,
+        array $options = []
+    ): Item {
+        $item = $this->createStub(Item::class);
+        $item->method('getParentItem')->willReturn($parent);
+        $item->method('getProductOptions')->willReturn($options);
+        $item->method('getProductId')->willReturn($productId);
+        $item->method('getSku')->willReturn($sku);
+        $item->method('getProductType')->willReturn($type);
+        $item->method('getQtyOrdered')->willReturn($ordered);
+        $item->method('getQtyCanceled')->willReturn($progress['canceled'] ?? 0.0);
+        $item->method('getQtyRefunded')->willReturn($progress['refunded'] ?? 0.0);
+        $item->method('getQtyShipped')->willReturn($progress['shipped'] ?? 0.0);
+        $item->method('getQtyInvoiced')->willReturn($progress['invoiced'] ?? 0.0);
+        $item->method('getIsVirtual')->willReturn(false);
+        return $item;
+    }
+
+    /**
+     * The product options Magento stores on a bundle's line: its price type (a dynamic price calculates the children) and how it ships.
+     *
+     * @return array<string, int>
+     */
+    private function bundleOptions(bool $dynamicPrice, bool $shipsSeparately = false): array
+    {
+        return [
+            'product_calculations' => $dynamicPrice ? AbstractType::CALCULATE_CHILD : AbstractType::CALCULATE_PARENT,
+            'shipment_type' => $shipsSeparately ? AbstractType::SHIPMENT_SEPARATELY : AbstractType::SHIPMENT_TOGETHER,
+        ];
+    }
+
+    /**
+     * A bundle line shipped together and its component A, invoiced in full, not shipped, with a credit memo for some bundles booked as Magento books it: a dynamic price on each component and the bundle line at its whole invoiced quantity, a fixed price on the bundle line and its component alike.
+     *
+     * @return Item[]
+     */
+    private function bundleLines(bool $dynamicPrice, float $bundles, float $perBundle, float $refundedBundles): array
+    {
+        $parent = $this->orderLine(30, 'kit-A', 'bundle', $bundles, [
+            'invoiced' => $bundles,
+            'refunded' => $dynamicPrice && $refundedBundles > 0 ? $bundles : $refundedBundles,
+        ], options: $this->bundleOptions($dynamicPrice));
+        $child = $this->orderLine(31, 'A', 'simple', $bundles * $perBundle, [
+            'invoiced' => $bundles * $perBundle,
+            'refunded' => $refundedBundles * $perBundle,
+        ], $parent);
+        return [$parent, $child];
+    }
+
+    /**
+     * What the catalog holds for bundleLines(): the bundle, its component A and a plain product P.
+     *
+     * @return array<int, array{sku: string, type: string}>
+     */
+    private function bundleCatalog(): array
+    {
+        return [
+            30 => ['sku' => 'kit', 'type' => 'bundle'],
+            31 => ['sku' => 'A', 'type' => 'simple'],
+            33 => ['sku' => 'P', 'type' => 'simple'],
+        ];
     }
 
     /**

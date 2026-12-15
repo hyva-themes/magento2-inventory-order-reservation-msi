@@ -4,7 +4,18 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## Unreleased
+## 0.1.2 (2026-12-14)
+
+### Fixed
+* A component of a bundle is read where Magento books each of its quantities. A bundle with a dynamic price is a dummy line for the money: each invoice and each credit memo enters the bundle line at its whole quantity, and a cancellation writes nothing on it, so the components are invoiced, canceled and refunded on their own lines. A fixed-price bundle is the reverse: the bundle line is invoiced, canceled and refunded, and its components follow it. The remaining inconsistency took the canceled, invoiced and refunded quantities from the bundle line or the component by how the bundle ships, as Magento's `inventory:reservation:list-inconsistencies` does, and read these orders wrong:
+    * Two dynamic-price bundles of one A each, not shipped, a credit memo for one A: read as owing no A where one is still owed. The registration refused the sku as reserved past what the order owes, and the compensation `inventory:reservation:create-compensations` proposes for it was accepted, which left salable stock too high.
+    * Two dynamic-price bundles of one virtual V each, shipped together, one V invoiced: read as owing no V where one is still owed, with the same outcome.
+    * Two dynamic-price bundles shipped together, one A invoiced and the rest canceled: read as owing two A where the order owes one, so the registration placed one A too many.
+    * Two fixed-price bundles shipped separately, one invoiced and the rest canceled: read as owing two A where the order owes one, with the same outcome.
+
+  A component of a dynamic-price bundle now keeps its own canceled, invoiced and refunded quantities; a component of a fixed-price bundle and a configurable's child take the parent's, in proportion to the quantities ordered, however the bundle ships. A component of a fixed-price bundle that ships separately takes the parent's canceled quantity at most at what Inventory compensated it for on the cancellation (`GetItemsToCancelFromOrderItem`: its own quantity ordered less the larger of its own shipped and invoiced): Magento cancels such a bundle on the bundle line by what was left to invoice, so of three bundles of A and B, two invoiced and A shipped three times before the cancellation, the bundle line reads one canceled while Inventory compensated no A and one B. Shipped quantities still follow the shipment type: the bundle line for a bundle that ships together, each component for one that ships separately. A plain line is read as before. For these orders the package differs from Magento's listing on purpose: the listing still shows the inconsistency, and the coordinated compensation refuses the compensation it proposes as already balanced.
+
+## 0.1.1 (2026-10-28)
 
 ### Fixed
 * A reservation row naming an order entity id counts for that order only. Rows were matched on the entity id or the increment id, and Magento keeps increment ids unique per store only, so an order of another store with the same increment id had this order's reservation counted as its own and ended balanced with none written. A row naming no entity id is matched by its increment id only while a single order carries it; when several do, the sku is refused, for the registration and for a compensation, instead of being registered as if the row were not there, which could reserve the quantity twice.
