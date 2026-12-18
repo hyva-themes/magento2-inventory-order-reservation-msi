@@ -7,6 +7,10 @@
 
 declare(strict_types=1);
 
+use Hyva\InventoryOrderReservationMsi\Registration\MagentoInventory;
 use Magento\Framework\Component\ComponentRegistrar;
 
-ComponentRegistrar::register(ComponentRegistrar::MODULE, 'Hyva_InventoryOrderReservationMsi', __DIR__);
+// The package installs on any store. The module exists for Magento only where Magento Inventory is installed.
+if (MagentoInventory::fromAutoloaders()->isInstalled()) {
+    ComponentRegistrar::register(ComponentRegistrar::MODULE, 'Hyva_InventoryOrderReservationMsi', __DIR__);
+}
