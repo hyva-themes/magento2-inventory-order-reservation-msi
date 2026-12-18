@@ -1,6 +1,6 @@
 # Magento Inventory support for the order reservation module
 
-This package is the Magento Inventory (MSI) half of [`hyva-themes/magento2-inventory-order-reservation`](https://github.com/hyva-themes/magento2-inventory-order-reservation). Install it on a store that runs MSI.
+This package is the Magento Inventory (MSI) half of [`hyva-themes/magento2-inventory-order-reservation`](https://github.com/hyva-themes/magento2-inventory-order-reservation). It installs on any store, and it is active only where Magento Inventory is installed.
 
 The two packages share the work:
 
@@ -11,18 +11,41 @@ Without this package, the core module only knows how to deduct the legacy stock 
 
 ## Installation
 
+### Everything in one step
+
+[`hyva-themes/magento2-api-gaps`](https://github.com/hyva-themes/magento2-api-gaps) installs this package, the core module and the packages for bundles, configurables and custom options. It works on any store, with or without MSI:
+
+```sh
+composer require hyva-themes/magento2-api-gaps
+bin/magento setup:upgrade
+```
+
+### This package alone
+
 ```sh
 composer require hyva-themes/magento2-inventory-order-reservation hyva-themes/magento2-inventory-order-reservation-msi
 bin/magento setup:upgrade
 ```
 
-The package requires the core module at `^0.1` and the MSI modules it uses: `magento/module-inventory-sales`, `-reservations`, `-catalog`, `-configuration` and `-reservation-cli`.
+The package requires the core module at `^0.1`. It works on Magento 2.4.7 and higher. It doesn't need Hyvä POS: any project that creates orders through Magento's API can use it.
 
-### If your store removed MSI
+### A store without MSI
 
-If you removed MSI with `yireo/magento2-replace-inventory`, Composer refuses to install this package. That is on purpose.
+The package installs on a store without MSI too, so one set of packages fits every store. There it does nothing: the module is only registered with Magento when the MSI modules it uses are installed. Those are `Magento_InventorySales`, `Magento_InventoryReservations`, `Magento_InventoryCatalog`, `Magento_InventoryConfiguration` and `Magento_InventoryReservationCli`.
 
-A replace package tells Composer the MSI modules are there. Without the conflict the install would go through, and `setup:di:compile` would then break on the missing interfaces. A store without MSI installs the core module alone.
+This also holds when MSI was removed through a Composer `replace`, for example with `yireo/magento2-replace-inventory`. The package looks for the modules' code, not for what Composer lists.
+
+To see whether the module is active:
+
+```sh
+bin/magento module:status Hyva_InventoryOrderReservationMsi
+```
+
+On a store without MSI, Magento answers `Module does not exist`. Once you add MSI later, run `bin/magento setup:upgrade` and the module is there.
+
+If the MSI code is installed but its modules are disabled, this module is registered and stays idle. The core module then works without MSI.
+
+Before you disable the MSI modules on a store, note what Magento does next: at the next `setup:upgrade` it drops the tables of disabled modules. Their stock data is then gone when you enable them again.
 
 ## What it does
 
@@ -118,7 +141,7 @@ Magento's cleanup deletes balanced reservation rows. The package never reads tho
 
 ## Working on the module
 
-Every class in this package names the MSI interfaces it needs in its constructor. The module is sequenced after the MSI modules, so it only loads where they exist.
+Every class in this package names the MSI interfaces it needs in its constructor. The module is sequenced after the MSI modules. `registration.php` registers it only where they are installed, through `Registration\MagentoInventory`.
 
 ### Unit tests
 

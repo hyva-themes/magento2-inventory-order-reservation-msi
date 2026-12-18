@@ -18,5 +18,5 @@ namespace Hyva\InventoryOrderReservationMsi\Model;
  */
 class PackageVersion
 {
-    public const SOURCE_VERSION = '0.1.2';
+    public const SOURCE_VERSION = '0.2.0';
 }
