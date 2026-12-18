@@ -1,6 +1,6 @@
 {
     "name": "hyva-themes/magento2-inventory-order-reservation-msi",
-    "description": "The Magento Inventory half of hyva-themes/magento2-inventory-order-reservation: places the order_placed reservation for an order created through Magento's order API and coordinates Magento's reservation repair tools with the module's own record.",
+    "description": "The Magento Inventory half of hyva-themes/magento2-inventory-order-reservation: places the order_placed reservation for an order created through Magento's order API and coordinates Magento's reservation repair tools with the module's own record. Installs on any store; the module is active only on a store with Magento Inventory.",
     "type": "magento2-module",
     "license": [
         "OSL-3.0",
@@ -27,19 +27,11 @@
         "magento/module-sales": "*",
         "magento/module-store": "*",
         "magento/module-catalog": "*",
-        "magento/module-catalog-inventory": "*",
-        "magento/module-inventory-sales": "*",
-        "magento/module-inventory-reservations": "*",
-        "magento/module-inventory-catalog": "*",
-        "magento/module-inventory-configuration": "*",
-        "magento/module-inventory-reservation-cli": "*"
-    },
-    "conflict": {
-        "yireo/magento2-replace-inventory": "*"
+        "magento/module-catalog-inventory": "*"
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.1.x-dev"
+            "dev-main": "0.2.x-dev"
         }
     },
     "autoload": {
