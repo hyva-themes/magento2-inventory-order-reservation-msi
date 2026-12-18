@@ -1,6 +1,6 @@
 # Magento Inventory support for the order reservation module
 
-This package is the Magento Inventory (MSI) half of [`hyva-themes/magento2-inventory-order-reservation`](https://github.com/hyva-themes/magento2-inventory-order-reservation). It installs on any store, and it is active only where MSI is installed.
+This package is the Magento Inventory (MSI) half of [`hyva-themes/magento2-inventory-order-reservation`](https://github.com/hyva-themes/magento2-inventory-order-reservation). It installs on any store, and it is active only where Magento Inventory is installed.
 
 The two packages share the work:
 
@@ -11,12 +11,23 @@ Without this package, the core module only knows how to deduct the legacy stock 
 
 ## Installation
 
+### Everything in one step
+
+[`hyva-themes/magento2-api-gaps`](https://github.com/hyva-themes/magento2-api-gaps) installs this package, the core module and the packages for bundles, configurables and custom options. It works on any store, with or without MSI:
+
+```sh
+composer require hyva-themes/magento2-api-gaps
+bin/magento setup:upgrade
+```
+
+### This package alone
+
 ```sh
 composer require hyva-themes/magento2-inventory-order-reservation hyva-themes/magento2-inventory-order-reservation-msi
 bin/magento setup:upgrade
 ```
 
-The package requires the core module at `^0.1`. It works on Magento 2.4.7 and higher.
+The package requires the core module at `^0.1`. It works on Magento 2.4.7 and higher. It doesn't need Hyvä POS: any project that creates orders through Magento's API can use it.
 
 ### A store without MSI
 
@@ -33,6 +44,8 @@ bin/magento module:status Hyva_InventoryOrderReservationMsi
 On a store without MSI, Magento answers `Module does not exist`. Once you add MSI later, run `bin/magento setup:upgrade` and the module is there.
 
 If the MSI code is installed but its modules are disabled, this module is registered and stays idle. The core module then works without MSI.
+
+Before you disable the MSI modules on a store, note what Magento does next: at the next `setup:upgrade` it drops the tables of disabled modules. Their stock data is then gone when you enable them again.
 
 ## What it does
 
