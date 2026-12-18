@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-18)
 
 ### Changed
 * The package installs on any store, with or without Magento Inventory. It no longer requires `magento/module-inventory-sales`, `-inventory-reservations`, `-inventory-catalog`, `-inventory-configuration` and `-inventory-reservation-cli`, and no longer conflicts with `yireo/magento2-replace-inventory`. `registration.php` registers the module only when the autoloader finds a class file of each of those five modules: on a store without them, or one that removed them through a Composer `replace`, the module does not exist for Magento (not listed, not enabled, not compiled). Composer's installed data is not asked, as it counts a replaced package as installed. The lookup loads no class, and it finds modules in `app/code` through the store's own autoload rules. After Magento Inventory is added later, `setup:upgrade` picks the module up.
